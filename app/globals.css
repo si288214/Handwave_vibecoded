@@ -36,6 +36,13 @@ button { color: inherit; }
 .viewfinder::before { left: -1px; top: -1px; border-left: 2px solid var(--acid); border-top: 2px solid var(--acid); }
 .viewfinder::after { right: -1px; bottom: -1px; border-right: 2px solid var(--acid); border-bottom: 2px solid var(--acid); }
 .corner-label { position: absolute; z-index: 3; top: 22px; left: 24px; color: white; font: 700 10px/1 monospace; letter-spacing: .12em; }
+.camera-transport { position: absolute; z-index: 6; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; padding: 6px; border: 1px solid rgba(255,255,255,.22); border-radius: 40px; background: rgba(17,17,15,.78); box-shadow: 0 10px 30px rgba(0,0,0,.25); backdrop-filter: blur(12px); }
+.camera-transport button { height: 38px; min-width: 108px; padding: 0 15px; border: 0; border-radius: 25px; background: transparent; color: white; cursor: pointer; font: 800 9px/1 monospace; letter-spacing: .1em; transition: color .16s, background .16s, transform .16s; }
+.camera-transport button:hover { color: var(--acid); background: rgba(255,255,255,.08); }
+.camera-transport button:active { transform: scale(.95); }
+.camera-transport button span { font-size: 16px; vertical-align: -1px; }
+.camera-transport .camera-play { min-width: 48px; width: 48px; height: 48px; padding: 0; background: var(--acid); color: var(--ink); font: 900 17px/1 Arial, sans-serif; }
+.camera-transport .camera-play:hover { color: var(--ink); background: white; }
 .gesture-readout { position: absolute; z-index: 3; bottom: 22px; left: 24px; color: white; display: flex; flex-direction: column; gap: 6px; }
 .gesture-readout span { color: var(--acid); font: 800 9px/1 monospace; letter-spacing: .16em; }
 .gesture-readout strong { font-size: 20px; letter-spacing: -.03em; }
@@ -106,6 +113,10 @@ footer { min-height: 85px; padding: 0 4vw; display: flex; align-items: center; j
   .intro { min-height: 500px; padding-top: 55px; }
   .intro h1 { font-size: 72px; }
   .camera-card { min-height: 470px; }
+  .corner-label { display: none; }
+  .camera-transport { top: 10px; gap: 2px; }
+  .camera-transport button { min-width: 82px; padding: 0 8px; font-size: 8px; }
+  .camera-transport .camera-play { min-width: 44px; width: 44px; height: 44px; }
   .track-zone { right: 31%; }
   .volume-zone { width: 21%; }
   .control-deck { margin: 0; grid-template-columns: 110px 1fr; }

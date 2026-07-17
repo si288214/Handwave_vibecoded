@@ -298,6 +298,11 @@ export default function Home() {
             </div>
           </>}
           <div className="corner-label">LIVE / 01</div>
+          <div className="camera-transport" aria-label="Camera playback controls">
+            <button onClick={() => changeTrack(-1)} aria-label="Previous track"><span>←</span> PREVIOUS</button>
+            <button className="camera-play" onClick={togglePlayback} aria-label={nowPlaying.playing ? "Pause" : "Play"}>{nowPlaying.playing ? "Ⅱ" : "▶"}</button>
+            <button onClick={() => changeTrack(1)} aria-label="Next track">NEXT <span>→</span></button>
+          </div>
           {enabled && <div className="hand-dot" style={{ left: `${handPosition.x}%`, top: `${handPosition.y}%` }} />}
           <div className="gesture-readout"><span>CONTROL STATUS</span><strong>{controlMode.toUpperCase()}</strong><small>{gesture.toUpperCase()}</small></div>
         </div>
