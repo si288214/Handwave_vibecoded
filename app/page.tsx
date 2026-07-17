@@ -26,7 +26,7 @@ export default function Home() {
   const volumeRef = useRef(50);
   const macVolumeRef = useRef({ sentAt: 0, value: -1 });
   const cooldownRef = useRef({ swipe: 0 });
-  const virtualPressRef = useRef<{ action: VirtualAction | null; startedAt: number; fired: boolean }>({ action: null, startedAt: 0, fired: false });
+  const pinchConsumedRef = useRef(false);
 
   const [enabled, setEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -39,7 +39,7 @@ export default function Home() {
   const [nowPlaying, setNowPlaying] = useState<NowPlaying>(emptyTrack);
   const [handPosition, setHandPosition] = useState({ x: 50, y: 50 });
   const [hoveredAction, setHoveredAction] = useState<VirtualAction | null>(null);
-  const [dwellProgress, setDwellProgress] = useState(0);
+  const [pressedAction, setPressedAction] = useState<VirtualAction | null>(null);
 
   const refreshNowPlaying = useCallback(async () => {
     try {
@@ -140,6 +140,11 @@ export default function Home() {
     const extended = tips.filter((tip) => Math.hypot(landmarks[tip].x - landmarks[0].x, landmarks[tip].y - landmarks[0].y) > palm * 1.55).length;
     const pose: Gesture = pinching ? "Pinch" : extended >= 3 ? "Open palm" : extended === 0 ? "Fist" : "Tracking";
 
+    if (!pinching) {
+      pinchConsumedRef.current = false;
+      setPressedAction(null);
+    }
+
     setHandPosition({ x: x * 100, y: y * 100 });
     setGesture(pose);
     drawHand(landmarks);
@@ -155,17 +160,14 @@ export default function Home() {
     }
 
     if (virtualAction) {
-      if (virtualPressRef.current.action !== virtualAction) {
-        virtualPressRef.current = { action: virtualAction, startedAt: now, fired: false };
-      }
-      const progress = Math.min(100, ((now - virtualPressRef.current.startedAt) / 650) * 100);
       setHoveredAction(virtualAction);
-      setDwellProgress(progress);
-      setControlMode(virtualPressRef.current.fired ? "Button pressed" : "Button ready");
+      setControlMode(pinching ? "Button pressed" : "Button ready");
       motionRef.current = [];
       volumeGrabbedRef.current = false;
-      if (progress >= 100 && !virtualPressRef.current.fired) {
-        virtualPressRef.current.fired = true;
+      pinchFramesRef.current = 0;
+      if (pinching && !pinchConsumedRef.current) {
+        pinchConsumedRef.current = true;
+        setPressedAction(virtualAction);
         setControlMode("Button pressed");
         if (virtualAction === "previous") changeTrack(-1);
         else if (virtualAction === "next") changeTrack(1);
@@ -174,11 +176,7 @@ export default function Home() {
       return;
     }
 
-    if (virtualPressRef.current.action) {
-      virtualPressRef.current = { action: null, startedAt: 0, fired: false };
-      setHoveredAction(null);
-      setDwellProgress(0);
-    }
+    setHoveredAction(null);
 
     pinchFramesRef.current = pinching ? pinchFramesRef.current + 1 : 0;
     if (!pinching) volumeGrabbedRef.current = false;
@@ -318,11 +316,13 @@ export default function Home() {
           </>}
           <div className="corner-label">LIVE / 01</div>
           <div className="camera-transport" aria-label="Camera playback controls">
-            <button data-virtual-action="previous" className={hoveredAction === "previous" ? "virtual-hover" : ""} style={{ "--press-progress": `${hoveredAction === "previous" ? dwellProgress : 0}%` } as React.CSSProperties} onClick={() => changeTrack(-1)} aria-label="Previous track"><span>← PREVIOUS</span></button>
-            <button data-virtual-action="play" className={`camera-play ${hoveredAction === "play" ? "virtual-hover" : ""}`} style={{ "--press-progress": `${hoveredAction === "play" ? dwellProgress : 0}%` } as React.CSSProperties} onClick={togglePlayback} aria-label={nowPlaying.playing ? "Pause" : "Play"}><span>{nowPlaying.playing ? "Ⅱ" : "▶"}</span></button>
-            <button data-virtual-action="next" className={hoveredAction === "next" ? "virtual-hover" : ""} style={{ "--press-progress": `${hoveredAction === "next" ? dwellProgress : 0}%` } as React.CSSProperties} onClick={() => changeTrack(1)} aria-label="Next track"><span>NEXT →</span></button>
+            <div className="media-box-title"><span>MEDIA CONTROLS</span><strong>POINT + PINCH TO PRESS</strong></div>
+            <div className="camera-control-row">
+              <button data-virtual-action="previous" className={`${hoveredAction === "previous" ? "virtual-hover" : ""} ${pressedAction === "previous" ? "virtual-pressed" : ""}`} onClick={() => changeTrack(-1)} aria-label="Previous track"><small>GO BACK</small><b>←</b></button>
+              <button data-virtual-action="play" className={`camera-play ${hoveredAction === "play" ? "virtual-hover" : ""} ${pressedAction === "play" ? "virtual-pressed" : ""}`} onClick={togglePlayback} aria-label={nowPlaying.playing ? "Pause" : "Play"}><small>{nowPlaying.playing ? "PAUSE" : "PLAY"}</small><b>{nowPlaying.playing ? "Ⅱ" : "▶"}</b></button>
+              <button data-virtual-action="next" className={`${hoveredAction === "next" ? "virtual-hover" : ""} ${pressedAction === "next" ? "virtual-pressed" : ""}`} onClick={() => changeTrack(1)} aria-label="Next track"><small>SKIP</small><b>→</b></button>
+            </div>
           </div>
-          {enabled && <div className="camera-touch-hint">POINT + HOLD TO PRESS</div>}
           {enabled && <div className="hand-dot" style={{ left: `${handPosition.x}%`, top: `${handPosition.y}%` }}><span>INDEX</span></div>}
           <div className="gesture-readout"><span>CONTROL STATUS</span><strong>{controlMode.toUpperCase()}</strong><small>{gesture.toUpperCase()}</small></div>
         </div>
@@ -352,8 +352,8 @@ export default function Home() {
         <div className="gesture-grid">
           <article><span className="number">01</span><span className="move-icon">🤏</span><h3>PINCH + MOVE</h3><p>Grab the volume rail, move vertically, then release</p></article>
           <article><span className="number">02</span><span className="move-icon">↔</span><h3>SWIPE ZONE</h3><p>Swipe only while TRACK READY is visible</p></article>
-          <article><span className="number">03</span><span className="move-icon">☝</span><h3>POINT</h3><p>Move your index cursor onto a playback button</p></article>
-          <article><span className="number">04</span><span className="move-icon">◉</span><h3>HOLD</h3><p>Keep it there for 0.65 seconds to press</p></article>
+          <article><span className="number">03</span><span className="move-icon">☝</span><h3>POINT</h3><p>Move your index cursor onto a media button</p></article>
+          <article><span className="number">04</span><span className="move-icon">🤏</span><h3>PINCH</h3><p>Touch thumb to index finger once to press</p></article>
         </div>
       </section>
 
