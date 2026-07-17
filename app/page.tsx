@@ -4,14 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
 
 type Landmark = { x: number; y: number; z: number };
-type Gesture = "No hand" | "Open palm" | "Fist" | "Tracking";
-type Action = "Ready" | "Volume up" | "Volume down" | "Next track" | "Previous track" | "Rock ready" | "Paused" | "Playing";
+type Gesture = "No hand" | "Open palm" | "Fist" | "Pinch" | "Tracking";
+type ControlMode = "Idle" | "Track ready" | "Changing track" | "Volume ready" | "Volume grabbed" | "Rock armed";
+type NowPlaying = { source: string; title: string; artist: string; album: string; playing: boolean };
 
-const tracks = [
-  { title: "Neon Current", artist: "Handwave Sessions", color: "#ff6b35", notes: [220, 277.18, 329.63, 415.3] },
-  { title: "Soft Focus", artist: "Handwave Sessions", color: "#e8ff56", notes: [196, 246.94, 293.66, 369.99] },
-  { title: "Night Drive", artist: "Handwave Sessions", color: "#67e8f9", notes: [174.61, 220, 261.63, 329.63] },
-];
+const emptyTrack: NowPlaying = { source: "Mac", title: "Nothing playing", artist: "Open Spotify or Music", album: "", playing: false };
 
 function HandIcon({ open = true }: { open?: boolean }) {
   return <span aria-hidden="true" className="gesture-emoji">{open ? "✋" : "✊"}</span>;
@@ -22,30 +19,46 @@ export default function Home() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const audioRef = useRef<AudioContext | null>(null);
-  const masterRef = useRef<GainNode | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const stepRef = useRef(0);
-  const volumeRef = useRef(62);
-  const playingRef = useRef(true);
-  const trackRef = useRef(0);
   const motionRef = useRef<{ x: number; y: number; time: number }[]>([]);
   const poseRef = useRef<{ name: Gesture; frames: number }>({ name: "No hand", frames: 0 });
-  const cooldownRef = useRef({ swipe: 0, pose: 0 });
-  const rockSequenceRef = useRef({ armedUntil: 0 });
+  const pinchFramesRef = useRef(0);
+  const volumeGrabbedRef = useRef(false);
+  const volumeRef = useRef(50);
   const macVolumeRef = useRef({ sentAt: 0, value: -1 });
+  const rockSequenceRef = useRef({ armedUntil: 0 });
+  const cooldownRef = useRef({ swipe: 0, pose: 0 });
 
   const [enabled, setEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [startupStep, setStartupStep] = useState("Loading hand tracker");
   const [error, setError] = useState("");
   const [gesture, setGesture] = useState<Gesture>("No hand");
-  const [action, setAction] = useState<Action>("Ready");
-  const [volume, setVolume] = useState(62);
-  const [playing, setPlaying] = useState(true);
-  const [trackIndex, setTrackIndex] = useState(0);
-  const [handPosition, setHandPosition] = useState({ x: 50, y: 50 });
+  const [controlMode, setControlMode] = useState<ControlMode>("Idle");
+  const [volume, setVolume] = useState(50);
   const [macBridge, setMacBridge] = useState<"connected" | "offline">("offline");
+  const [nowPlaying, setNowPlaying] = useState<NowPlaying>(emptyTrack);
+  const [handPosition, setHandPosition] = useState({ x: 50, y: 50 });
+
+  const refreshNowPlaying = useCallback(async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:4312/now-playing");
+      if (!response.ok) throw new Error("Bridge unavailable");
+      const data = await response.json();
+      const nextVolume = Math.max(0, Math.min(100, Number(data.volume) || 0));
+      volumeRef.current = nextVolume;
+      setVolume(nextVolume);
+      setNowPlaying({
+        source: data.source || "Mac",
+        title: data.title || "Nothing playing",
+        artist: data.artist || "Open Spotify or Music",
+        album: data.album || "",
+        playing: data.state === "playing",
+      });
+      setMacBridge("connected");
+    } catch {
+      setMacBridge("offline");
+    }
+  }, []);
 
   const sendMacCommand = useCallback(async (path: string, payload?: object) => {
     try {
@@ -56,81 +69,34 @@ export default function Home() {
       });
       if (!response.ok) throw new Error("Mac bridge rejected command");
       setMacBridge("connected");
+      if (path.startsWith("/media/")) window.setTimeout(refreshNowPlaying, 450);
     } catch {
       setMacBridge("offline");
     }
-  }, []);
+  }, [refreshNowPlaying]);
 
-  const setVolumeLevel = useCallback((next: number, fromGesture = false) => {
+  const setVolumeLevel = useCallback((next: number) => {
     const value = Math.max(0, Math.min(100, Math.round(next)));
-    const previous = volumeRef.current;
-    if (Math.abs(value - previous) < 2) return;
+    if (Math.abs(value - volumeRef.current) < 1) return;
     volumeRef.current = value;
     setVolume(value);
-    if (masterRef.current && audioRef.current) {
-      masterRef.current.gain.setTargetAtTime(value / 100, audioRef.current.currentTime, 0.06);
-    }
     const now = performance.now();
-    if (now - macVolumeRef.current.sentAt > 110 && value !== macVolumeRef.current.value) {
+    if (now - macVolumeRef.current.sentAt > 90 && value !== macVolumeRef.current.value) {
       macVolumeRef.current = { sentAt: now, value };
       void sendMacCommand("/volume", { volume: value });
     }
-    if (fromGesture) setAction(value > previous ? "Volume up" : "Volume down");
   }, [sendMacCommand]);
-
-  const setPlayback = useCallback((next: boolean) => {
-    if (playingRef.current === next) return;
-    playingRef.current = next;
-    setPlaying(next);
-    setAction(next ? "Playing" : "Paused");
-    if (masterRef.current && audioRef.current) {
-      masterRef.current.gain.setTargetAtTime(next ? volumeRef.current / 100 : 0, audioRef.current.currentTime, 0.08);
-    }
-  }, []);
 
   const changeTrack = useCallback((direction: number) => {
-    const next = (trackRef.current + direction + tracks.length) % tracks.length;
-    trackRef.current = next;
-    stepRef.current = 0;
-    setTrackIndex(next);
-    setAction(direction > 0 ? "Next track" : "Previous track");
+    setControlMode("Changing track");
     void sendMacCommand(direction > 0 ? "/media/next" : "/media/previous");
+    window.setTimeout(() => setControlMode("Track ready"), 900);
   }, [sendMacCommand]);
 
-  const startAudio = useCallback(async () => {
-    if (!audioRef.current) {
-      const context = new AudioContext();
-      const master = context.createGain();
-      master.gain.value = volumeRef.current / 100;
-      master.connect(context.destination);
-      audioRef.current = context;
-      masterRef.current = master;
-
-      const playNote = () => {
-        if (!audioRef.current || !masterRef.current || !playingRef.current) return;
-        const ctx = audioRef.current;
-        const track = tracks[trackRef.current];
-        const frequency = track.notes[stepRef.current % track.notes.length];
-        stepRef.current += 1;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        const filter = ctx.createBiquadFilter();
-        osc.type = "triangle";
-        osc.frequency.value = frequency;
-        filter.type = "lowpass";
-        filter.frequency.value = 1150;
-        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.025);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.62);
-        osc.connect(filter).connect(gain).connect(masterRef.current);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.65);
-      };
-      playNote();
-      timerRef.current = window.setInterval(playNote, 430);
-    }
-    await audioRef.current.resume();
-  }, []);
+  const togglePlayback = useCallback(() => {
+    setNowPlaying((current) => ({ ...current, playing: !current.playing }));
+    void sendMacCommand("/media/toggle");
+  }, [sendMacCommand]);
 
   const drawHand = useCallback((landmarks: Landmark[]) => {
     const canvas = canvasRef.current;
@@ -155,9 +121,9 @@ export default function Home() {
       ctx.stroke();
     });
     ctx.fillStyle = "#fff";
-    landmarks.forEach((point, i) => {
+    landmarks.forEach((point, index) => {
       ctx.beginPath();
-      ctx.arc((1 - point.x) * width, point.y * height, i === 9 ? 7 : 4, 0, Math.PI * 2);
+      ctx.arc((1 - point.x) * width, point.y * height, index === 4 || index === 8 ? 6 : 4, 0, Math.PI * 2);
       ctx.fill();
     });
   }, []);
@@ -166,14 +132,15 @@ export default function Home() {
     const now = performance.now();
     const x = 1 - landmarks[9].x;
     const y = landmarks[9].y;
-    setHandPosition({ x: x * 100, y: y * 100 });
-    drawHand(landmarks);
-
     const palm = Math.hypot(landmarks[0].x - landmarks[9].x, landmarks[0].y - landmarks[9].y);
+    const pinching = Math.hypot(landmarks[4].x - landmarks[8].x, landmarks[4].y - landmarks[8].y) < palm * 0.48;
     const tips = [8, 12, 16, 20];
     const extended = tips.filter((tip) => Math.hypot(landmarks[tip].x - landmarks[0].x, landmarks[tip].y - landmarks[0].y) > palm * 1.55).length;
-    const pose: Gesture = extended >= 3 ? "Open palm" : extended === 0 ? "Fist" : "Tracking";
+    const pose: Gesture = pinching ? "Pinch" : extended >= 3 ? "Open palm" : extended === 0 ? "Fist" : "Tracking";
+
+    setHandPosition({ x: x * 100, y: y * 100 });
     setGesture(pose);
+    drawHand(landmarks);
 
     if (poseRef.current.name === pose) poseRef.current.frames += 1;
     else poseRef.current = { name: pose, frames: 1 };
@@ -181,16 +148,37 @@ export default function Home() {
     if (poseRef.current.frames === 7 && now > cooldownRef.current.pose) {
       if (pose === "Fist") {
         rockSequenceRef.current.armedUntil = now + 2200;
-        setAction("Rock ready");
       } else if (pose === "Open palm" && now <= rockSequenceRef.current.armedUntil) {
-        setPlayback(!playingRef.current);
-        void sendMacCommand("/media/toggle");
+        togglePlayback();
         rockSequenceRef.current.armedUntil = 0;
         cooldownRef.current.pose = now + 1200;
       }
     }
 
-    setVolumeLevel(((0.82 - y) / 0.67) * 100, true);
+    pinchFramesRef.current = pinching ? pinchFramesRef.current + 1 : 0;
+    if (!pinching) volumeGrabbedRef.current = false;
+    if (pinchFramesRef.current >= 4 && x > 0.72) volumeGrabbedRef.current = true;
+
+    if (volumeGrabbedRef.current) {
+      setControlMode("Volume grabbed");
+      setVolumeLevel(((0.84 - y) / 0.69) * 100);
+      motionRef.current = [];
+      return;
+    }
+
+    if (now <= rockSequenceRef.current.armedUntil) {
+      setControlMode("Rock armed");
+      motionRef.current = [];
+      return;
+    }
+
+    if (x > 0.72) {
+      setControlMode("Volume ready");
+      motionRef.current = [];
+      return;
+    }
+
+    setControlMode("Track ready");
     motionRef.current.push({ x, y, time: now });
     motionRef.current = motionRef.current.filter((point) => now - point.time < 480);
     const start = motionRef.current[0];
@@ -203,31 +191,22 @@ export default function Home() {
         motionRef.current = [];
       }
     }
-  }, [changeTrack, drawHand, sendMacCommand, setPlayback, setVolumeLevel]);
+  }, [changeTrack, drawHand, setVolumeLevel, togglePlayback]);
 
   const enable = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      await startAudio();
       setStartupStep("Waiting for camera permission");
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("Camera access is not available in this browser. Open the app in Chrome, Edge, or Safari.");
-      }
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access is not available in this browser.");
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 1280, height: 720 }, audio: false });
       } catch (cameraError) {
         const name = cameraError instanceof DOMException ? cameraError.name : "";
-        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-          throw new Error("Camera permission is blocked. Allow camera access for localhost in your browser settings, then try again.");
-        }
-        if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-          throw new Error("No camera was found. Connect or enable a camera, then try again.");
-        }
-        if (name === "NotReadableError" || name === "TrackStartError") {
-          throw new Error("Your camera is busy in another app. Close the other camera app, then try again.");
-        }
+        if (name === "NotAllowedError" || name === "PermissionDeniedError") throw new Error("Camera permission is blocked. Allow camera access for localhost, then try again.");
+        if (name === "NotFoundError") throw new Error("No camera was found.");
+        if (name === "NotReadableError") throw new Error("Your camera is busy in another app.");
         throw cameraError;
       }
       streamRef.current = stream;
@@ -248,13 +227,9 @@ export default function Home() {
       try {
         landmarker = await HandLandmarker.createFromOptions(fileset, options);
       } catch {
-        landmarker = await HandLandmarker.createFromOptions(fileset, {
-          ...options,
-          baseOptions: { ...options.baseOptions, delegate: "CPU" },
-        });
+        landmarker = await HandLandmarker.createFromOptions(fileset, { ...options, baseOptions: { ...options.baseOptions, delegate: "CPU" } });
       }
       setEnabled(true);
-      setAction("Playing");
       const detect = () => {
         const video = videoRef.current;
         const canvas = canvasRef.current;
@@ -263,6 +238,9 @@ export default function Home() {
         if (result.landmarks?.[0]) processHand(result.landmarks[0]);
         else {
           setGesture("No hand");
+          setControlMode("Idle");
+          volumeGrabbedRef.current = false;
+          motionRef.current = [];
           const ctx = canvas?.getContext("2d");
           if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
         }
@@ -270,44 +248,39 @@ export default function Home() {
       };
       detect();
     } catch (cause) {
-      console.error(cause);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
-      const message = cause instanceof Error && cause.message
-        ? cause.message
-        : "Hand tracking could not start. Reload the page and try again.";
-      setError(message);
+      setError(cause instanceof Error ? cause.message : "Hand tracking could not start.");
     } finally {
       setLoading(false);
     }
-  }, [processHand, startAudio]);
+  }, [processHand]);
 
   useEffect(() => {
-    fetch("http://127.0.0.1:4312/health")
-      .then((response) => setMacBridge(response.ok ? "connected" : "offline"))
-      .catch(() => setMacBridge("offline"));
+    void refreshNowPlaying();
+    const poll = window.setInterval(refreshNowPlaying, 2000);
     return () => {
+      window.clearInterval(poll);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      if (timerRef.current) window.clearInterval(timerRef.current);
       streamRef.current?.getTracks().forEach((track) => track.stop());
-      void audioRef.current?.close();
     };
-  }, []);
+  }, [refreshNowPlaying]);
 
-  const track = tracks[trackIndex];
+  const trackActive = controlMode === "Track ready" || controlMode === "Changing track";
+  const volumeActive = controlMode === "Volume ready" || controlMode === "Volume grabbed";
 
   return (
-    <main className="app-shell" style={{ "--accent": track.color } as React.CSSProperties}>
+    <main className="app-shell">
       <nav className="topbar">
         <a className="brand" href="#top" aria-label="Handwave home"><span className="brand-mark">H</span> HANDWAVE</a>
-        <div className={`status-pill ${enabled ? "active" : ""}`}><span />{enabled ? "CAMERA LIVE" : "CAMERA OFF"}</div>
+        <div className={`status-pill ${macBridge === "connected" ? "active" : ""}`}><span />MAC {macBridge.toUpperCase()}</div>
       </nav>
 
       <section className="hero" id="top">
         <div className="intro">
-          <p className="eyebrow">YOUR HAND IS THE REMOTE</p>
-          <h1>MOVE THE<br />MUSIC.</h1>
-          <p className="lede">Raise and drop your hand to control your Mac. Swipe tracks, then make rock → paper to toggle playback.</p>
+          <p className="eyebrow">TWO ZONES · ZERO ACCIDENTS</p>
+          <h1>GRAB THE<br />SOUND.</h1>
+          <p className="lede">Move into the volume rail and pinch to grab it. Release to lock. Use the larger track zone when you want to swipe.</p>
           {!enabled && <button className="primary" onClick={enable} disabled={loading}>{loading ? "STARTING…" : "START CAMERA"}<span>↗</span></button>}
           {error && <p className="error" role="alert">{error}</p>}
         </div>
@@ -315,43 +288,51 @@ export default function Home() {
         <div className="camera-card">
           <video ref={videoRef} muted playsInline aria-label="Live camera feed" />
           <canvas ref={canvasRef} aria-hidden="true" />
-          {!enabled && <div className="camera-empty"><div className="viewfinder" /><HandIcon /><strong>{loading ? startupStep.toUpperCase() : "CAMERA PREVIEW"}</strong><span>{loading ? (startupStep.includes("permission") ? "Choose Allow in your browser" : "This can take a moment") : "Start to allow camera access"}</span></div>}
+          {!enabled && <div className="camera-empty"><div className="viewfinder" /><HandIcon /><strong>{loading ? startupStep.toUpperCase() : "CAMERA PREVIEW"}</strong><span>{loading ? "This can take a moment" : "Start to allow camera access"}</span></div>}
+          {enabled && <>
+            <div className={`track-zone ${trackActive ? "active" : ""}`}><span>TRACK ZONE</span><strong>{controlMode === "Changing track" ? "CHANGING…" : "SWIPE ↔"}</strong></div>
+            <div className={`volume-zone ${volumeActive ? "active" : ""} ${controlMode === "Volume grabbed" ? "grabbed" : ""}`}>
+              <span>VOLUME</span>
+              <div className="volume-rail"><i style={{ top: `${100 - volume}%` }} /></div>
+              <strong>{controlMode === "Volume grabbed" ? "GRABBED" : "PINCH"}</strong>
+            </div>
+          </>}
           <div className="corner-label">LIVE / 01</div>
           {enabled && <div className="hand-dot" style={{ left: `${handPosition.x}%`, top: `${handPosition.y}%` }} />}
-          <div className="gesture-readout"><span>GESTURE</span><strong>{gesture.toUpperCase()}</strong></div>
+          <div className="gesture-readout"><span>CONTROL STATUS</span><strong>{controlMode.toUpperCase()}</strong><small>{gesture.toUpperCase()}</small></div>
         </div>
       </section>
 
-      <section className="control-deck" aria-label="Music controls">
-        <div className="album" aria-hidden="true"><div className="album-orbit" /><span>HW</span></div>
+      <section className="control-deck" aria-label="Mac media controls">
+        <div className="album real-media" aria-hidden="true"><span>♫</span><small>{nowPlaying.source}</small></div>
         <div className="now-playing">
-          <span className="section-label">NOW PLAYING</span>
-          <h2>{track.title}</h2>
-          <p>{track.artist}</p>
+          <span className="section-label">PLAYING ON {nowPlaying.source.toUpperCase()}</span>
+          <h2>{nowPlaying.title}</h2>
+          <p>{nowPlaying.artist}{nowPlaying.album ? ` · ${nowPlaying.album}` : ""}</p>
           <div className="transport">
             <button onClick={() => changeTrack(-1)} aria-label="Previous track">←</button>
-            <button className="play" onClick={() => setPlayback(!playing)} aria-label={playing ? "Pause" : "Play"}>{playing ? "Ⅱ" : "▶"}</button>
+            <button className="play" onClick={togglePlayback} aria-label={nowPlaying.playing ? "Pause" : "Play"}>{nowPlaying.playing ? "Ⅱ" : "▶"}</button>
             <button onClick={() => changeTrack(1)} aria-label="Next track">→</button>
           </div>
         </div>
         <div className="volume-panel">
-          <div><span className="section-label">VOLUME</span><strong>{volume}<small>%</small></strong></div>
-          <input aria-label="Volume" type="range" min="0" max="100" value={volume} onChange={(event) => setVolumeLevel(Number(event.target.value))} />
-          <p><span className={`pulse ${macBridge === "connected" ? "active" : ""}`} />MAC {macBridge.toUpperCase()} · {action.toUpperCase()}</p>
+          <div><span className="section-label">MAC VOLUME</span><strong>{volume}<small>%</small></strong></div>
+          <input aria-label="Mac volume" type="range" min="0" max="100" value={volume} onChange={(event) => setVolumeLevel(Number(event.target.value))} />
+          <p><span className={`pulse ${controlMode === "Volume grabbed" ? "active" : ""}`} />{controlMode === "Volume grabbed" ? "CHANGING VOLUME" : "VOLUME LOCKED"}</p>
         </div>
       </section>
 
       <section className="gesture-guide">
-        <div className="guide-heading"><p className="eyebrow">GESTURE CHEAT SHEET</p><h2>NO BUTTONS.<br />JUST INSTINCT.</h2></div>
+        <div className="guide-heading"><p className="eyebrow">CONTROL MAP</p><h2>ENTER A ZONE.<br />THEN ACT.</h2></div>
         <div className="gesture-grid">
-          <article><span className="number">01</span><span className="move-icon">↕</span><h3>RAISE / DROP</h3><p>Move vertically to set volume</p></article>
-          <article><span className="number">02</span><span className="move-icon">↔</span><h3>SWIPE</h3><p>Left previous · right next</p></article>
+          <article><span className="number">01</span><span className="move-icon">🤏</span><h3>PINCH + MOVE</h3><p>Grab the volume rail, move vertically, then release</p></article>
+          <article><span className="number">02</span><span className="move-icon">↔</span><h3>SWIPE ZONE</h3><p>Swipe only while TRACK READY is visible</p></article>
           <article><span className="number">03</span><HandIcon open={false} /><h3>ROCK</h3><p>Make a fist to arm playback</p></article>
           <article><span className="number">04</span><HandIcon /><h3>THEN PAPER</h3><p>Open your palm to toggle play / pause</p></article>
         </div>
       </section>
 
-      <footer><span>HANDWAVE / 2026</span><span>CAMERA PROCESSING STAYS IN YOUR BROWSER</span></footer>
+      <footer><span>HANDWAVE / LOCAL MAC CONTROL</span><span>CAMERA PROCESSING STAYS IN YOUR BROWSER</span></footer>
     </main>
   );
 }

@@ -31,6 +31,25 @@ function mediaScript(command) {
   ];
 }
 
+function nowPlayingScript() {
+  return [
+    'if application "Spotify" is running then',
+    'tell application "Spotify"',
+    'if player state is stopped then return "Spotify||||||stopped"',
+    'set currentItem to current track',
+    'return "Spotify||" & (name of currentItem) & "||" & (artist of currentItem) & "||" & (album of currentItem) & "||" & (player state as text)',
+    'end tell',
+    'else if application "Music" is running then',
+    'tell application "Music"',
+    'if player state is stopped then return "Music||||||stopped"',
+    'set currentItem to current track',
+    'return "Music||" & (name of currentItem) & "||" & (artist of currentItem) & "||" & (album of currentItem) & "||" & (player state as text)',
+    'end tell',
+    'end if',
+    'return "Mac||||||stopped"',
+  ];
+}
+
 const bridge = http.createServer(async (request, response) => {
   const origin = request.headers.origin;
   if (origin && allowedOrigins.has(origin)) {
@@ -50,6 +69,26 @@ const bridge = http.createServer(async (request, response) => {
   }
   if (request.method === "GET" && request.url === "/health") {
     response.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
+    return;
+  }
+  if (request.method === "GET" && request.url === "/now-playing") {
+    try {
+      const [rawTrack, rawVolume] = await Promise.all([
+        runAppleScript(nowPlayingScript()),
+        runAppleScript(["output volume of (get volume settings)"]),
+      ]);
+      const [source = "Mac", title = "", artist = "", album = "", state = "stopped"] = rawTrack.split("||");
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+        source,
+        title,
+        artist,
+        album,
+        state,
+        volume: Number(rawVolume),
+      }));
+    } catch (error) {
+      response.writeHead(500, { "Content-Type": "application/json" }).end(JSON.stringify({ error: error.message }));
+    }
     return;
   }
   if (request.method !== "POST") {

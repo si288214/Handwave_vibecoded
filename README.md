@@ -20,8 +20,10 @@ and uses macOS AppleScript for volume and media commands.
 
 ## Gestures
 
-- Raise or drop your hand: set Mac output volume.
-- Swipe right or left: next or previous track in Spotify or Music.
+- Move into the on-camera volume rail, pinch thumb and index finger, then move
+  vertically: set Mac output volume. Release the pinch to lock it.
+- Swipe right or left inside the on-camera track zone: next or previous track
+  in Spotify or Music.
 - Make a fist, then show an open palm within 2.2 seconds: toggle play/pause.
 
 macOS may ask whether Terminal can control Spotify or Music the first time a
