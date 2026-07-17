@@ -37,17 +37,27 @@ button { color: inherit; }
 .viewfinder::after { right: -1px; bottom: -1px; border-right: 2px solid var(--acid); border-bottom: 2px solid var(--acid); }
 .corner-label { position: absolute; z-index: 3; top: 22px; left: 24px; color: white; font: 700 10px/1 monospace; letter-spacing: .12em; }
 .camera-transport { position: absolute; z-index: 6; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; padding: 6px; border: 1px solid rgba(255,255,255,.22); border-radius: 40px; background: rgba(17,17,15,.78); box-shadow: 0 10px 30px rgba(0,0,0,.25); backdrop-filter: blur(12px); }
-.camera-transport button { height: 38px; min-width: 108px; padding: 0 15px; border: 0; border-radius: 25px; background: transparent; color: white; cursor: pointer; font: 800 9px/1 monospace; letter-spacing: .1em; transition: color .16s, background .16s, transform .16s; }
+.camera-transport button { --press-progress: 0%; position: relative; overflow: hidden; height: 38px; min-width: 108px; padding: 0 15px; border: 0; border-radius: 25px; background: transparent; color: white; cursor: pointer; font: 800 9px/1 monospace; letter-spacing: .1em; transition: color .16s, background .16s, transform .16s; }
+.camera-transport button::before { content: ""; position: absolute; z-index: 0; inset: 0 auto 0 0; width: var(--press-progress); background: rgba(232,255,86,.32); transition: width .05s linear; }
+.camera-transport button > span { position: relative; z-index: 1; }
+.camera-transport button.virtual-hover { outline: 2px solid var(--acid); outline-offset: 2px; color: var(--acid); }
 .camera-transport button:hover { color: var(--acid); background: rgba(255,255,255,.08); }
 .camera-transport button:active { transform: scale(.95); }
-.camera-transport button span { font-size: 16px; vertical-align: -1px; }
+.camera-transport button span { font-size: inherit; vertical-align: -1px; }
 .camera-transport .camera-play { min-width: 48px; width: 48px; height: 48px; padding: 0; background: var(--acid); color: var(--ink); font: 900 17px/1 Arial, sans-serif; }
 .camera-transport .camera-play:hover { color: var(--ink); background: white; }
+.camera-transport .camera-play::before { background: rgba(255,255,255,.7); }
+.camera-transport .camera-play.virtual-hover { color: var(--ink); outline-color: white; }
+.camera-touch-hint { position: absolute; z-index: 5; top: 75px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,.68); font: 800 8px/1 monospace; letter-spacing: .14em; pointer-events: none; }
 .gesture-readout { position: absolute; z-index: 3; bottom: 22px; left: 24px; color: white; display: flex; flex-direction: column; gap: 6px; }
 .gesture-readout span { color: var(--acid); font: 800 9px/1 monospace; letter-spacing: .16em; }
 .gesture-readout strong { font-size: 20px; letter-spacing: -.03em; }
 .gesture-readout small { color: #aaa; font: 700 9px/1 monospace; letter-spacing: .12em; }
-.hand-dot { position: absolute; z-index: 4; width: 22px; height: 22px; transform: translate(-50%,-50%); border: 2px solid white; border-radius: 50%; box-shadow: 0 0 0 7px rgba(232,255,86,.35); pointer-events: none; }
+.hand-dot { position: absolute; z-index: 7; width: 22px; height: 22px; transform: translate(-50%,-50%); border: 2px solid white; border-radius: 50%; box-shadow: 0 0 0 7px rgba(232,255,86,.35); pointer-events: none; }
+.hand-dot::before, .hand-dot::after { content: ""; position: absolute; top: 50%; left: 50%; background: white; transform: translate(-50%,-50%); }
+.hand-dot::before { width: 34px; height: 1px; }
+.hand-dot::after { width: 1px; height: 34px; }
+.hand-dot > span { position: absolute; top: 25px; left: 50%; transform: translateX(-50%); color: white; font: 800 7px/1 monospace; letter-spacing: .12em; }
 .track-zone { position: absolute; z-index: 2; top: 72px; right: 27%; bottom: 72px; left: 4%; border: 1px dashed rgba(255,255,255,.18); color: rgba(255,255,255,.48); pointer-events: none; transition: border-color .18s, background .18s, color .18s; }
 .track-zone span, .volume-zone > span { position: absolute; top: 14px; left: 14px; font: 800 9px/1 monospace; letter-spacing: .14em; }
 .track-zone strong { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font: 900 clamp(24px,3vw,44px)/1 Arial, sans-serif; letter-spacing: -.06em; white-space: nowrap; opacity: 0; }

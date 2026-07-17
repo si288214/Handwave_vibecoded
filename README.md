@@ -24,7 +24,8 @@ and uses macOS AppleScript for volume and media commands.
   vertically: set Mac output volume. Release the pinch to lock it.
 - Swipe right or left inside the on-camera track zone: next or previous track
   in Spotify or Music.
-- Make a fist, then show an open palm within 2.2 seconds: toggle play/pause.
+- Point your index fingertip at Previous, Play/Pause, or Next and hold for 0.65
+  seconds to press the virtual button.
 
 macOS may ask whether Terminal can control Spotify or Music the first time a
 media gesture is used. Choose **Allow**. Some HDMI, AirPlay, and external audio
