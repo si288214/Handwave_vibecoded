@@ -36,13 +36,13 @@ button { color: inherit; }
 .viewfinder::before { left: -1px; top: -1px; border-left: 2px solid var(--acid); border-top: 2px solid var(--acid); }
 .viewfinder::after { right: -1px; bottom: -1px; border-right: 2px solid var(--acid); border-bottom: 2px solid var(--acid); }
 .corner-label { position: absolute; z-index: 3; top: 22px; left: 24px; color: white; font: 700 10px/1 monospace; letter-spacing: .12em; }
-.camera-transport { position: absolute; z-index: 6; top: 72px; bottom: 72px; left: 4%; width: 27%; padding: 14px; border: 1px solid rgba(255,255,255,.28); border-radius: 18px; background: rgba(17,17,15,.8); box-shadow: 0 14px 35px rgba(0,0,0,.3); backdrop-filter: blur(14px); }
+.camera-transport { position: absolute; z-index: 6; top: 82px; bottom: 82px; left: 3%; width: 22%; padding: 10px; border: 1px solid rgba(255,255,255,.28); border-radius: 15px; background: rgba(17,17,15,.8); box-shadow: 0 14px 35px rgba(0,0,0,.3); backdrop-filter: blur(14px); }
 .media-box-title { margin: 0 3px 12px; display: flex; flex-direction: column; gap: 6px; color: white; font: 800 8px/1 monospace; letter-spacing: .14em; }
 .media-box-title strong { color: var(--acid); font-weight: 800; }
-.camera-control-row { height: calc(100% - 43px); display: grid; grid-template-rows: repeat(3, 1fr); gap: 10px; }
-.camera-transport button { min-height: 74px; padding: 10px 16px; border: 1px solid rgba(255,255,255,.22); border-radius: 10px; background: rgba(255,255,255,.07); color: white; cursor: pointer; display: flex; align-items: center; justify-content: space-between; transition: color .16s, background .16s, border-color .16s, transform .16s; }
+.camera-control-row { height: calc(100% - 43px); display: grid; grid-template-rows: repeat(3, 1fr); gap: 7px; }
+.camera-transport button { min-height: 65px; padding: 8px 12px; border: 1px solid rgba(255,255,255,.22); border-radius: 9px; background: rgba(255,255,255,.07); color: white; cursor: pointer; display: flex; align-items: center; justify-content: space-between; transition: color .16s, background .16s, border-color .16s, transform .16s; }
 .camera-transport button small { font: 800 9px/1 monospace; letter-spacing: .13em; }
-.camera-transport button b { font: 900 38px/1 Arial, sans-serif; }
+.camera-transport button b { font: 900 31px/1 Arial, sans-serif; }
 .camera-transport button:hover, .camera-transport button.virtual-hover { color: var(--acid); border-color: var(--acid); background: rgba(232,255,86,.1); }
 .camera-transport button.virtual-pressed { color: var(--ink); border-color: white; background: var(--acid); transform: scale(.97); }
 .camera-transport .camera-play { background: var(--acid); color: var(--ink); border-color: var(--acid); }
@@ -57,7 +57,7 @@ button { color: inherit; }
 .hand-dot::before { width: 34px; height: 1px; }
 .hand-dot::after { width: 1px; height: 34px; }
 .hand-dot > span { position: absolute; top: 25px; left: 50%; transform: translateX(-50%); color: white; font: 800 7px/1 monospace; letter-spacing: .12em; }
-.track-zone { position: absolute; z-index: 2; top: 72px; right: 27%; bottom: 72px; left: 35%; border: 1px dashed rgba(255,255,255,.18); color: rgba(255,255,255,.48); pointer-events: none; transition: border-color .18s, background .18s, color .18s; }
+.track-zone { position: absolute; z-index: 2; top: 72px; right: 27%; bottom: 72px; left: 29%; border: 1px dashed rgba(255,255,255,.18); color: rgba(255,255,255,.48); pointer-events: none; transition: border-color .18s, background .18s, color .18s; }
 .track-zone span, .volume-zone > span { position: absolute; top: 14px; left: 14px; font: 800 9px/1 monospace; letter-spacing: .14em; }
 .track-zone strong { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font: 900 clamp(24px,3vw,44px)/1 Arial, sans-serif; letter-spacing: -.06em; white-space: nowrap; opacity: 0; }
 .track-zone.active { color: white; border-color: var(--acid); background: rgba(232,255,86,.06); box-shadow: inset 0 0 0 1px rgba(232,255,86,.15); }
@@ -123,14 +123,14 @@ footer { min-height: 85px; padding: 0 4vw; display: flex; align-items: center; j
   .intro h1 { font-size: 72px; }
   .camera-card { min-height: 470px; }
   .corner-label { display: none; }
-  .camera-transport { top: 54px; bottom: 54px; left: 3%; width: 31%; padding: 9px; }
+  .camera-transport { top: 62px; bottom: 62px; left: 3%; width: 27%; padding: 7px; }
   .media-box-title { margin-bottom: 7px; gap: 4px; font-size: 7px; }
   .camera-control-row { height: calc(100% - 38px); gap: 6px; }
-  .camera-transport button { min-height: 65px; padding: 8px; flex-direction: column-reverse; }
-  .camera-transport button b { font-size: 30px; }
+  .camera-transport button { min-height: 58px; padding: 6px; flex-direction: column-reverse; }
+  .camera-transport button b { font-size: 26px; }
   .camera-transport button small { font-size: 7px; }
   .track-zone, .volume-zone { top: 54px; bottom: 54px; }
-  .track-zone { left: 38%; right: 29%; }
+  .track-zone { left: 34%; right: 29%; }
   .volume-zone { width: 21%; }
   .control-deck { margin: 0; grid-template-columns: 110px 1fr; }
   .album { min-height: 220px; }
