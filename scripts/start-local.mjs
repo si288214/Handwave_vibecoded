@@ -1,15 +1,17 @@
 import http from "node:http";
 import { execFile } from "node:child_process";
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 const HOST = "127.0.0.1";
 const PORT = 4312;
-const allowedOrigins = new Set([
-  "http://localhost:3000",
-  "http://localhost:3001",
-  "http://127.0.0.1:3000",
-  "http://127.0.0.1:3001",
-]);
+const ARTWORK_PATH = path.join(tmpdir(), `handwave-artwork-${process.pid}`);
+const allowedOrigins = new Set(Array.from({ length: 10 }, (_, index) => 3000 + index).flatMap((port) => [
+  `http://localhost:${port}`,
+  `http://127.0.0.1:${port}`,
+]));
 
 function runAppleScript(lines) {
   return new Promise((resolve, reject) => {
@@ -37,7 +39,11 @@ function nowPlayingScript() {
     'tell application "Spotify"',
     'if player state is stopped then return "Spotify||||||stopped"',
     'set currentItem to current track',
-    'return "Spotify||" & (name of currentItem) & "||" & (artist of currentItem) & "||" & (album of currentItem) & "||" & (player state as text)',
+    'set artURL to ""',
+    'try',
+    'set artURL to artwork url of currentItem',
+    'end try',
+    'return "Spotify||" & (name of currentItem) & "||" & (artist of currentItem) & "||" & (album of currentItem) & "||" & (player state as text) & "||" & artURL',
     'end tell',
     'else if application "Music" is running then',
     'tell application "Music"',
@@ -48,6 +54,37 @@ function nowPlayingScript() {
     'end if',
     'return "Mac||||||stopped"',
   ];
+}
+
+async function readMusicArtwork() {
+  const result = await runAppleScript([
+    `set artworkPath to POSIX file "${ARTWORK_PATH}"`,
+    "set fileReference to missing value",
+    "try",
+    'if application "Music" is not running then return ""',
+    'tell application "Music"',
+    "set artworkData to raw data of artwork 1 of current track",
+    "end tell",
+    "set fileReference to open for access artworkPath with write permission",
+    "set eof fileReference to 0",
+    "write artworkData to fileReference",
+    "close access fileReference",
+    'return "ok"',
+    "on error",
+    "try",
+    "if fileReference is not missing value then close access fileReference",
+    "end try",
+    'return ""',
+    "end try",
+  ]);
+  return result === "ok" ? readFile(ARTWORK_PATH) : null;
+}
+
+function artworkType(data) {
+  if (data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return "image/png";
+  if (data[0] === 0x47 && data[1] === 0x49 && data[2] === 0x46) return "image/gif";
+  if ((data[0] === 0x49 && data[1] === 0x49) || (data[0] === 0x4d && data[1] === 0x4d)) return "image/tiff";
+  return "image/jpeg";
 }
 
 const bridge = http.createServer(async (request, response) => {
@@ -77,17 +114,32 @@ const bridge = http.createServer(async (request, response) => {
         runAppleScript(nowPlayingScript()),
         runAppleScript(["output volume of (get volume settings)"]),
       ]);
-      const [source = "Mac", title = "", artist = "", album = "", state = "stopped"] = rawTrack.split("||");
+      const [source = "Mac", title = "", artist = "", album = "", state = "stopped", artworkURL = ""] = rawTrack.split("||");
+      const artworkKey = encodeURIComponent(`${title}-${artist}-${album}`);
       response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
         source,
         title,
         artist,
         album,
         state,
+        artwork: artworkURL || (source === "Music" && title ? `http://${HOST}:${PORT}/artwork?track=${artworkKey}` : ""),
         volume: Number(rawVolume),
       }));
     } catch (error) {
       response.writeHead(500, { "Content-Type": "application/json" }).end(JSON.stringify({ error: error.message }));
+    }
+    return;
+  }
+  if (request.method === "GET" && request.url?.startsWith("/artwork")) {
+    try {
+      const artwork = await readMusicArtwork();
+      if (!artwork) {
+        response.writeHead(404).end();
+        return;
+      }
+      response.writeHead(200, { "Cache-Control": "no-cache", "Content-Type": artworkType(artwork) }).end(artwork);
+    } catch {
+      response.writeHead(404).end();
     }
     return;
   }

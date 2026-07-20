@@ -1,0 +1,7 @@
+#!/bin/zsh
+set -e
+
+MACOS_DIR="${0:A:h}"
+CONTENTS_DIR="${MACOS_DIR:h}"
+exec "$CONTENTS_DIR/Resources/node" "$CONTENTS_DIR/Resources/app/scripts/start-export.mjs"
+

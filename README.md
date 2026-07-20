@@ -20,8 +20,9 @@ and uses macOS AppleScript for volume and media commands.
 
 ## Gestures
 
-- Move into the on-camera volume rail, pinch thumb and index finger, then move
-  vertically: set Mac output volume. Release the pinch to lock it.
+- Meet the on-camera volume handle with your index fingertip, then glide
+  vertically to set Mac output volume. Move horizontally away from the rail to
+  release it.
 - Swipe right or left inside the on-camera track zone: next or previous track
   in Spotify or Music.
 - Point your index fingertip at Go Back, Play/Pause, or Skip, then touch thumb
@@ -39,3 +40,13 @@ npm run dev
 ```
 
 Use `npm run dev` only when the Mac volume/media bridge is not needed.
+
+## Export the Mac app
+
+```bash
+npm run export:mac
+```
+
+This creates an Apple-silicon DMG and ZIP in `export/`. Open the DMG and drag
+Handwave to Applications. The local export contains its own Node runtime and
+does not require the project folder or `node_modules`.

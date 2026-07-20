@@ -7,9 +7,9 @@ type Landmark = { x: number; y: number; z: number };
 type Gesture = "No hand" | "Open palm" | "Fist" | "Pinch" | "Tracking";
 type ControlMode = "Idle" | "Track ready" | "Changing track" | "Volume ready" | "Volume grabbed" | "Button ready" | "Button pressed";
 type VirtualAction = "previous" | "play" | "next";
-type NowPlaying = { source: string; title: string; artist: string; album: string; playing: boolean };
+type NowPlaying = { source: string; title: string; artist: string; album: string; artwork: string; playing: boolean };
 
-const emptyTrack: NowPlaying = { source: "Mac", title: "Nothing playing", artist: "Open Spotify or Music", album: "", playing: false };
+const emptyTrack: NowPlaying = { source: "Mac", title: "Nothing playing", artist: "Open Spotify or Music", album: "", artwork: "", playing: false };
 
 function HandIcon({ open = true }: { open?: boolean }) {
   return <span aria-hidden="true" className="gesture-emoji">{open ? "✋" : "✊"}</span>;
@@ -18,10 +18,12 @@ function HandIcon({ open = true }: { open?: boolean }) {
 export default function Home() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const volumeRailRef = useRef<HTMLDivElement>(null);
+  const volumeHandleRef = useRef<HTMLElement>(null);
   const rafRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const motionRef = useRef<{ x: number; y: number; time: number }[]>([]);
-  const pinchFramesRef = useRef(0);
+  const volumeContactFramesRef = useRef(0);
   const volumeGrabbedRef = useRef(false);
   const volumeRef = useRef(50);
   const macVolumeRef = useRef({ sentAt: 0, value: -1 });
@@ -54,6 +56,7 @@ export default function Home() {
         title: data.title || "Nothing playing",
         artist: data.artist || "Open Spotify or Music",
         album: data.album || "",
+        artwork: data.artwork || "",
         playing: data.state === "playing",
       });
       setMacBridge("connected");
@@ -151,9 +154,9 @@ export default function Home() {
 
     let virtualAction: VirtualAction | null = null;
     const video = videoRef.current;
-    if (video) {
-      const bounds = video.getBoundingClientRect();
-      const element = document.elementFromPoint(bounds.left + x * bounds.width, bounds.top + y * bounds.height);
+    const videoBounds = video?.getBoundingClientRect();
+    if (videoBounds) {
+      const element = document.elementFromPoint(videoBounds.left + x * videoBounds.width, videoBounds.top + y * videoBounds.height);
       const virtualButton = element?.closest<HTMLButtonElement>("[data-virtual-action]");
       const candidate = virtualButton?.dataset.virtualAction;
       if (candidate === "previous" || candidate === "play" || candidate === "next") virtualAction = candidate;
@@ -164,7 +167,7 @@ export default function Home() {
       setControlMode(pinching ? "Button pressed" : "Button ready");
       motionRef.current = [];
       volumeGrabbedRef.current = false;
-      pinchFramesRef.current = 0;
+      volumeContactFramesRef.current = 0;
       if (pinching && !pinchConsumedRef.current) {
         pinchConsumedRef.current = true;
         setPressedAction(virtualAction);
@@ -178,19 +181,44 @@ export default function Home() {
 
     setHoveredAction(null);
 
-    pinchFramesRef.current = pinching ? pinchFramesRef.current + 1 : 0;
-    if (!pinching) volumeGrabbedRef.current = false;
-    if (pinchFramesRef.current >= 4 && x > 0.72) volumeGrabbedRef.current = true;
+    const rail = volumeRailRef.current?.getBoundingClientRect();
+    const handle = volumeHandleRef.current?.getBoundingClientRect();
+    const pointerX = videoBounds ? videoBounds.left + x * videoBounds.width : 0;
+    const pointerY = videoBounds ? videoBounds.top + y * videoBounds.height : 0;
+    const handleX = handle ? handle.left + handle.width / 2 : 0;
+    const handleY = handle ? handle.top + handle.height / 2 : 0;
+    const handleHitRadius = handle ? Math.max(22, handle.width * 0.85) : 0;
+    const touchingVolumeHandle = Boolean(handle && Math.hypot(pointerX - handleX, pointerY - handleY) <= handleHitRadius);
+
+    if (!volumeGrabbedRef.current) {
+      volumeContactFramesRef.current = touchingVolumeHandle ? volumeContactFramesRef.current + 1 : 0;
+      if (volumeContactFramesRef.current >= 2) volumeGrabbedRef.current = true;
+    }
 
     if (volumeGrabbedRef.current) {
-      setControlMode("Volume grabbed");
-      setVolumeLevel(((0.84 - y) / 0.69) * 100);
+      const railCenterX = rail ? rail.left + rail.width / 2 : pointerX;
+      const leftRail = !rail || Math.abs(pointerX - railCenterX) > 44;
+      const leftVerticalRange = !rail || pointerY < rail.top - 28 || pointerY > rail.bottom + 28;
+      if (leftRail || leftVerticalRange) {
+        volumeGrabbedRef.current = false;
+        volumeContactFramesRef.current = 0;
+      } else {
+        setControlMode("Volume grabbed");
+        setVolumeLevel(((rail.bottom - pointerY) / rail.height) * 100);
+        motionRef.current = [];
+        return;
+      }
+    }
+
+    if (touchingVolumeHandle) {
+      setControlMode("Volume ready");
       motionRef.current = [];
       return;
     }
 
+    volumeContactFramesRef.current = 0;
     if (x > 0.72) {
-      setControlMode("Volume ready");
+      setControlMode("Idle");
       motionRef.current = [];
       return;
     }
@@ -257,6 +285,7 @@ export default function Home() {
           setGesture("No hand");
           setControlMode("Idle");
           volumeGrabbedRef.current = false;
+          volumeContactFramesRef.current = 0;
           motionRef.current = [];
           const ctx = canvas?.getContext("2d");
           if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -297,7 +326,7 @@ export default function Home() {
         <div className="intro">
           <p className="eyebrow">TWO ZONES · ZERO ACCIDENTS</p>
           <h1>GRAB THE<br />SOUND.</h1>
-          <p className="lede">Your index fingertip is the cursor. Point at a playback button and hold to press it, or pinch the volume rail to grab it.</p>
+          <p className="lede">Your index fingertip is the cursor. Point at a playback button and pinch to press it, or touch the volume handle and glide vertically.</p>
           {!enabled && <button className="primary" onClick={enable} disabled={loading}>{loading ? "STARTING…" : "START CAMERA"}<span>↗</span></button>}
           {error && <p className="error" role="alert">{error}</p>}
         </div>
@@ -310,8 +339,8 @@ export default function Home() {
             <div className={`track-zone ${trackActive ? "active" : ""}`}><span>TRACK ZONE</span><strong>{controlMode === "Changing track" ? "CHANGING…" : "SWIPE ↔"}</strong></div>
             <div className={`volume-zone ${volumeActive ? "active" : ""} ${controlMode === "Volume grabbed" ? "grabbed" : ""}`}>
               <span>VOLUME</span>
-              <div className="volume-rail"><i style={{ top: `${100 - volume}%` }} /></div>
-              <strong>{controlMode === "Volume grabbed" ? "GRABBED" : "PINCH"}</strong>
+              <div ref={volumeRailRef} className="volume-rail"><i ref={volumeHandleRef} style={{ top: `${100 - volume}%` }} /></div>
+              <strong>{controlMode === "Volume grabbed" ? "GLIDING" : controlMode === "Volume ready" ? "TOUCHING" : "TOUCH HANDLE"}</strong>
             </div>
           </>}
           <div className="corner-label">LIVE / 01</div>
@@ -329,7 +358,11 @@ export default function Home() {
       </section>
 
       <section className="control-deck" aria-label="Mac media controls">
-        <div className="album real-media" aria-hidden="true"><span>♫</span><small>{nowPlaying.source}</small></div>
+        <div className={`album real-media ${nowPlaying.artwork ? "has-cover" : ""}`}>
+          <span aria-hidden="true">♫</span>
+          {nowPlaying.artwork && <img className="album-cover" src={nowPlaying.artwork} alt={`${nowPlaying.title} album cover`} onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+          <small>{nowPlaying.source}</small>
+        </div>
         <div className="now-playing">
           <span className="section-label">PLAYING ON {nowPlaying.source.toUpperCase()}</span>
           <h2>{nowPlaying.title}</h2>
@@ -348,9 +381,9 @@ export default function Home() {
       </section>
 
       <section className="gesture-guide">
-        <div className="guide-heading"><p className="eyebrow">CONTROL MAP</p><h2>ENTER A ZONE.<br />THEN ACT.</h2></div>
+        <div className="guide-heading"><p className="eyebrow">CONTROL MAP</p><h2>MEET THE CONTROL.<br />THEN GLIDE.</h2></div>
         <div className="gesture-grid">
-          <article><span className="number">01</span><span className="move-icon">🤏</span><h3>PINCH + MOVE</h3><p>Grab the volume rail, move vertically, then release</p></article>
+          <article><span className="number">01</span><span className="move-icon">☝</span><h3>TOUCH + GLIDE</h3><p>Meet the volume handle with your index point, then move vertically</p></article>
           <article><span className="number">02</span><span className="move-icon">↔</span><h3>SWIPE ZONE</h3><p>Swipe only while TRACK READY is visible</p></article>
           <article><span className="number">03</span><span className="move-icon">☝</span><h3>POINT</h3><p>Move your index cursor onto a media button</p></article>
           <article><span className="number">04</span><span className="move-icon">🤏</span><h3>PINCH</h3><p>Touch thumb to index finger once to press</p></article>
